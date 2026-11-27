@@ -1,41 +1,78 @@
 # countd
 
-A minimalist, high-precision CLI countdown timer that leverages `pv` to provide a clean, drift-corrected terminal stopwatch.
+A high-precision, drift-corrected CLI timer using `pv` for the progress bar.
 
-### Prerequisites
+## Requirements
 
-- **pv** (Pipe Viewer): The underlying visual tracking engine
+- **Bash** (`bash`)
+- **`pv`** (`Pipe Viewer`) — required at runtime when starting a timer
 
-You can install this dependency on Debian/Ubuntu systems via:
-```bash
-sudo apt update && sudo apt install pv
-```
+### Installing `pv`
 
-### Installation
+- **Debian / Ubuntu:**
+  ```bash
+  sudo apt update && sudo apt install pv
+  ```
+- **macOS (Homebrew):**
+  ```bash
+  brew install pv
+  ```
 
-Give the script execution permissions and move it into your local binary directory:
+## Installation
+
+Save the script as `countd` (for example in `~/.local/bin/countd` or `/usr/local/bin/countd`) and make it executable:
 
 ```bash
 chmod +x countd
-mv countd ~/.local/bin/          # Or anywhere else in your $PATH
 ```
 
-### Usage
+Ensure the directory containing `countd` is in your `PATH`.
+
+## Usage
+
+```text
+Usage: countd [OPTION]...
+A high-precision, drift-corrected CLI timer using pv for the progress bar.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -s, --seconds=NUM        countdown in raw NUM seconds
+  -m, --minutes=MM:SS      countdown in minutes and seconds
+  -h, --hours=H:MM:SS      countdown in hours, minutes, and seconds
+      --help               display this help and exit
+  -v, --version            output version information and exit
+
+Examples:
+  countd -m 05:00
+  countd -s 30
+
+Report bugs to: [https://github.com/galaxy-cli/countd/issues](https://github.com/galaxy-cli/countd/issues)
+```
+
+## Examples
+
+Countdown for 30 seconds:
 
 ```bash
-countd -s 30                # Raw mode: countdown for 30 seconds
-countd -m 05:00             # Minute mode: countdown for 5 minutes
-countd -h 1:30:00           # Hour mode: countdown for 1 hour and 30 minutes
+countd -s 30
 ```
 
-### Options
+Countdown for 5 minutes:
 
+```bash
+countd -m 05:00
+```
 
+Countdown for 1 hour, 15 minutes, and 30 seconds:
 
-| Option | Argument | Description |
-| :--- | :---: | :--- |
-| `-s, --seconds`   | `NUM` | countdown duration in raw NUM seconds |
-| `-m, --minutes`   | `MM:SS`| countdown duration in minutes and seconds |
-| `-h, --hours`     | `H:MM:SS`| countdown duration in hours, minutes, and seconds |
-| `--help`          | None | Show help message and exit |
-| `-v, --version`   | None | Output version information and exit |
+```bash
+countd -h 1:15:30
+```
+
+## Behavior & Signals
+
+- Specify **one** duration flag (`-s`, `-m`, or `-h`) per run.
+- Pressing `Ctrl+C` (`SIGINT`) or sending `SIGTERM` cleans up child timer processes and exits with status `130`.
+
+## Project
+
+- Repository & issue tracker: <https://github.com/galaxy-cli/countd>
