@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#     _             _       _
+#                       _      _
 #  ___ ___  _   _ _ __ | |_ __| |
 # / __/ _ \| | | | '_ \| __/ _` |
 #| (_| (_) | |_| | | | | || (_| |
@@ -20,15 +20,15 @@ Usage: ${PROGRAM_NAME} [OPTION]...
 A high-precision, drift-corrected CLI timer using pv for the progress bar.
 
 Mandatory arguments to long options are mandatory for short options too.
-  -s, --seconds=NUM        countdown in raw NUM seconds
-  -m, --minutes=MM:SS      countdown in minutes and seconds
-  -h, --hours=H:MM:SS      countdown in hours, minutes, and seconds
-      --help               display this help and exit
-  -v, --version            output version information and exit
+  -s                       countdown in raw NUM seconds
+  -m                       countdown in minutes and seconds
+  -h                       countdown in hours, minutes, and seconds
+  --help                   display this help and exit
+  --version                output version information and exit
 
 Examples:
   ${PROGRAM_NAME} -m 05:00
-  ${PROGRAM_NAME} --seconds=30
+  ${PROGRAM_NAME} -s 30
 
 Report bugs to: <https://github.com/galaxy-cli/countd/issues>
 EOF
@@ -44,6 +44,37 @@ die_usage() {
     exit 1
 }
 
+format_unit() {
+    local count="$1"
+    local singular="$2"
+    local plural="$3"
+    if (( count == 0 || count == 1 )); then
+        printf '%d %s' "$count" "$singular"
+    else
+        printf '%d %s' "$count" "$plural"
+    fi
+}
+
+format_hms() {
+    local has_h="$1" h="$2"
+    local has_m="$3" m="$4"
+    local has_s="$5" s="$6"
+    local parts=()
+
+    if (( has_h == 1 )); then
+        parts+=("$(format_unit "$h" "hour" "hours")")
+    fi
+    if (( has_m == 1 )); then
+        parts+=("$(format_unit "$m" "minute" "minutes")")
+    fi
+    if (( has_s == 1 )); then
+        parts+=("$(format_unit "$s" "second" "seconds")")
+    fi
+
+    local IFS=' '
+    printf '%s\n' "${parts[*]}"
+}
+
 parse_minutes() {
     local input="$1"
     if [[ "$input" =~ ^([0-9]+):([0-9]{1,2})$ ]]; then
@@ -53,9 +84,10 @@ parse_minutes() {
             echo "${PROGRAM_NAME}: invalid --minutes format -- '$input' (seconds must be 00-59)" >&2
             return 1
         fi
-        printf '%d\n' "$(( 60 * mins + secs ))"
+        printf '%d %d %d\n' "$(( 60 * mins + secs ))" "$mins" "$secs"
     elif [[ "$input" =~ ^[0-9]+$ ]]; then
-        printf '%d\n' "$(( 60 * 10#$input ))"
+        local mins=$((10#$input))
+        printf '%d %d\n' "$(( 60 * mins ))" "$mins"
     else
         echo "${PROGRAM_NAME}: invalid --minutes format -- '$input'" >&2
         return 1
@@ -72,7 +104,7 @@ parse_hours() {
             echo "${PROGRAM_NAME}: invalid --hours format -- '$input' (minutes and seconds must be 00-59)" >&2
             return 1
         fi
-        printf '%d\n' "$(( 3600 * hrs + 60 * mins + secs ))"
+        printf '%d %d %d %d\n' "$(( 3600 * hrs + 60 * mins + secs ))" "$hrs" "$mins" "$secs"
     elif [[ "$input" =~ ^([0-9]+):([0-9]{1,2})$ ]]; then
         local hrs=$((10#${BASH_REMATCH[1]}))
         local mins=$((10#${BASH_REMATCH[2]}))
@@ -80,33 +112,43 @@ parse_hours() {
             echo "${PROGRAM_NAME}: invalid --hours format -- '$input' (minutes must be 00-59)" >&2
             return 1
         fi
-        printf '%d\n' "$(( 3600 * hrs + 60 * mins ))"
+        printf '%d %d %d\n' "$(( 3600 * hrs + 60 * mins ))" "$hrs" "$mins"
     elif [[ "$input" =~ ^[0-9]+$ ]]; then
-        printf '%d\n' "$(( 3600 * 10#$input ))"
+        local hrs=$((10#$input))
+        printf '%d %d\n' "$(( 3600 * hrs ))" "$hrs"
     else
         echo "${PROGRAM_NAME}: invalid --hours format -- '$input'" >&2
         return 1
     fi
 }
 
+# Sets OPT_VAL and OPT_SHIFT (1 for inline =value, 2 for separate argument).
+# Returns 1 if a required separate argument is missing.
 extract_opt_arg() {
     local opt="$1"
-    local inline_val="$2"
-    local next_val="${3-}"
+    local next_val="${2-}"
+    OPT_VAL=""
+    OPT_SHIFT=0
+
     if [[ "$opt" == *=* ]]; then
-        printf '%s\n' "$inline_val"
+        OPT_VAL="${opt#*=}"
+        OPT_SHIFT=1
         return 0
     fi
+
     if [[ -z "$next_val" ]]; then
         return 1
     fi
-    printf '%s\n' "$next_val"
-    return 2
+
+    OPT_VAL="$next_val"
+    OPT_SHIFT=2
+    return 0
 }
 
 total_seconds=0
 time_flag_count=0
 has_duration=0
+display_duration=""
 
 if [[ $# -eq 0 ]]; then
     die_usage "${PROGRAM_NAME}: missing operand timer configuration"
@@ -114,54 +156,50 @@ fi
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -s|--seconds|-s=*|--seconds=*)
-            ((time_flag_count++))
-            val=""
-            if [[ "$1" == *=* ]]; then
-                val="${1#*=}"
-                shift 1
-            else
-                [[ $# -lt 2 || -z "$2" ]] && die_usage "${PROGRAM_NAME}: option requires a positive integer argument -- 's'"
-                val="$2"
-                shift 2
-            fi
-            [[ ! "$val" =~ ^[0-9]+$ ]] && die_usage "${PROGRAM_NAME}: option requires a positive integer argument -- 's'"
-            total_seconds=$((10#$val))
-            has_duration=1
-            ;;
-        -m|--minutes|-m=*|--minutes=*)
-            ((time_flag_count++))
-            if [[ "$1" == *=* ]]; then
-                val="${1#*=}"
-                shift 1
-            else
-                [[ $# -lt 2 || -z "$2" ]] && die_usage "${PROGRAM_NAME}: option requires an argument -- 'm'"
-                val="$2"
-                shift 2
-            fi
-            total_seconds=$(parse_minutes "$val") || exit 1
-            has_duration=1
-            ;;
-        -h|--hours|-h=*|--hours=*)
-            ((time_flag_count++))
-            if [[ "$1" == *=* ]]; then
-                val="${1#*=}"
-                shift 1
-            else
-                [[ $# -lt 2 || -z "$2" ]] && die_usage "${PROGRAM_NAME}: option requires an argument -- 'h'"
-                val="$2"
-                shift 2
-            fi
-            total_seconds=$(parse_hours "$val") || exit 1
-            has_duration=1
-            ;;
         --help)
             usage
             exit 0
             ;;
-        -v|--version)
+        --version)
             show_version
             exit 0
+            ;;
+        -s)
+            ((time_flag_count++))
+            extract_opt_arg "$1" "${2-}" || die_usage "${PROGRAM_NAME}: option requires a positive integer argument -- 's'"
+            shift "$OPT_SHIFT"
+            [[ ! "$OPT_VAL" =~ ^[0-9]+$ ]] && die_usage "${PROGRAM_NAME}: option requires a positive integer argument -- 's'"
+            total_seconds=$((10#$OPT_VAL))
+            display_duration="$(format_hms 0 0 0 0 1 "$total_seconds")"
+            has_duration=1
+            ;;
+        -m)
+            ((time_flag_count++))
+            extract_opt_arg "$1" "${2-}" || die_usage "${PROGRAM_NAME}: option requires an argument -- 'm'"
+            shift "$OPT_SHIFT"
+            parsed="$(parse_minutes "$OPT_VAL")" || exit 1
+            read -r total_seconds m_val s_val <<<"$parsed"
+            if [[ -n "${s_val:-}" ]]; then
+                display_duration="$(format_hms 0 0 1 "$m_val" 1 "$s_val")"
+            else
+                display_duration="$(format_hms 0 0 1 "$m_val" 0 0)"
+            fi
+            has_duration=1
+            ;;
+        -h)
+            ((time_flag_count++))
+            extract_opt_arg "$1" "${2-}" || die_usage "${PROGRAM_NAME}: option requires an argument -- 'h'"
+            shift "$OPT_SHIFT"
+            parsed="$(parse_hours "$OPT_VAL")" || exit 1
+            read -r total_seconds h_val m_val s_val <<<"$parsed"
+            if [[ -n "${s_val:-}" ]]; then
+                display_duration="$(format_hms 1 "$h_val" 1 "$m_val" 1 "$s_val")"
+            elif [[ -n "${m_val:-}" ]]; then
+                display_duration="$(format_hms 1 "$h_val" 1 "$m_val" 0 0)"
+            else
+                display_duration="$(format_hms 1 "$h_val" 0 0 0 0)"
+            fi
+            has_duration=1
             ;;
         -*)
             die_usage "${PROGRAM_NAME}: unrecognized option '$1'"
@@ -176,8 +214,8 @@ if (( time_flag_count > 1 )); then
     die_usage "${PROGRAM_NAME}: multiple time configurations specified -- choose only one (-s, -m, or -h)"
 fi
 
-if (( has_duration == 0 || total_seconds < 0 )); then
-    die_usage "${PROGRAM_NAME}: invalid or missing countdown duration configuration"
+if (( has_duration == 0 || total_seconds <= 0 )); then
+    die_usage "${PROGRAM_NAME}: invalid or missing countdown duration configuration (must be greater than 0 seconds)"
 fi
 
 if ! command -v pv >/dev/null 2>&1; then
@@ -189,27 +227,37 @@ fi
 timer_pid=""
 interrupted=0
 
-cleanup() {
+kill_timer_pipeline() {
     if [[ -n "$timer_pid" ]] && kill -0 "$timer_pid" 2>/dev/null; then
-        kill "$timer_pid" 2>/dev/null
+        pkill -P "$timer_pid" 2>/dev/null || true
+        kill "$timer_pid" 2>/dev/null || true
         wait "$timer_pid" 2>/dev/null || true
     fi
-    pkill -P $$ 'yes|head|pv' 2>/dev/null || true
+    timer_pid=""
+}
+
+cleanup() {
+    kill_timer_pipeline
     if (( interrupted == 1 )); then
         printf '\n%s: timer cancelled\n' "${PROGRAM_NAME}" >&2
     fi
 }
 
-on_signal() {
+on_int() {
     interrupted=1
-    cleanup
     exit 130
 }
 
-trap on_signal INT TERM
+on_term() {
+    interrupted=1
+    exit 143
+}
+
+trap on_int INT
+trap on_term TERM
 trap cleanup EXIT
 
-printf '%s: countdown started for %d seconds\n' "${PROGRAM_NAME}" "$total_seconds"
+printf '%s: countdown started for %s\n' "${PROGRAM_NAME}" "$display_duration"
 
 (
     LC_ALL=C yes | head -c "$total_seconds" | pv -F "%N: %t %p" -p -t -e -L 1 -s "$total_seconds" -N "Timer" > /dev/null
@@ -217,4 +265,3 @@ printf '%s: countdown started for %d seconds\n' "${PROGRAM_NAME}" "$total_second
 timer_pid=$!
 wait "$timer_pid"
 timer_pid=""
-echo ""

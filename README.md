@@ -35,17 +35,17 @@ Usage: countd [OPTION]...
 A high-precision, drift-corrected CLI timer using pv for the progress bar.
 
 Mandatory arguments to long options are mandatory for short options too.
-  -s, --seconds=NUM        countdown in raw NUM seconds
-  -m, --minutes=MM:SS      countdown in minutes and seconds
-  -h, --hours=H:MM:SS      countdown in hours, minutes, and seconds
-      --help               display this help and exit
-  -v, --version            output version information and exit
+  -s                       countdown in raw NUM seconds
+  -m                       countdown in minutes and seconds
+  -h                       countdown in hours, minutes, and seconds
+  --help                   display this help and exit
+  --version                output version information and exit
 
 Examples:
   countd -m 05:00
   countd -s 30
 
-Report bugs to: [https://github.com/galaxy-cli/countd/issues](https://github.com/galaxy-cli/countd/issues)
+Report bugs to: <https://github.com/galaxy-cli/countd/issues>
 ```
 
 ## Examples
